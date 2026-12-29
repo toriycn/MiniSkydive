@@ -161,8 +161,8 @@ class MainActivity : AppCompatActivity() {
 
         // 2. Vision LLM Config Card
         val llmCard = sectionCard("模型配置")
-        llmUrlField = inputBox("https://api.example.com/v1")
-        llmModelField = inputBox("输入视觉模型名称")
+        llmUrlField = inputBox(ai.miniskydive.app.brain.DEFAULT_LLM_BASE_URL)
+        llmModelField = inputBox(ai.miniskydive.app.brain.DEFAULT_LLM_MODEL)
         llmKeyField = inputBox("sk-...", secret = true)
 
         llmCard.addView(labeledInputRow("Base URL", llmUrlField))
@@ -208,6 +208,9 @@ class MainActivity : AppCompatActivity() {
             remoteAsrBox.visibility = if (checkedId == asrRemoteRadio.id) View.VISIBLE else View.GONE
         }
         root.addView(asrCard, cardParams())
+        root.addView(primaryButton("车机录音诊断", "#0F766E", "#0369A1") {
+            startActivity(Intent(this, ai.miniskydive.app.diagnostics.CarAudioDiagnosticActivity::class.java))
+        }, cardParams())
 
         // 4. Launch / Stop Buttons
         val launchBtn = primaryButton("保存并启动", "#4F46E5", "#06B6D4") {

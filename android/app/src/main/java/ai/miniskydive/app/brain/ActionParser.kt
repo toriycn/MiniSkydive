@@ -121,6 +121,13 @@ object ActionParser {
         line = LEADING_BULLET_RE.replace(line, "").trim()
         if (line.isEmpty()) return null
 
+        // Some vision models wrap a complete DSL line in Markdown inline code.
+        // Strip exactly one balanced outer backtick pair; never scan prose for commands.
+        if (line.startsWith("`") && line.endsWith("`") && line.length > 2 &&
+            !line.startsWith("``") && line.count { it == '`' } == 2) {
+            line = line.substring(1, line.length - 1).trim()
+        }
+        if (line.isEmpty()) return null
         val tokens = tokenize(line)
         if (tokens.isEmpty()) return null
         val verbRaw = tokens[0].lowercase()
@@ -179,13 +186,17 @@ object ActionParser {
                     )
                 }
                 "click", "tap" -> {
-                    if (pos.size < 2) return null
+                    if (pos.size !in 2..3) return null
                     val btn = pos.getOrNull(2)?.lowercase() ?: "left"
+                    if (btn !in setOf("left", "right")) return null
+                    val x = pos[0].toFloatOrNull() ?: return null
+                    val y = pos[1].toFloatOrNull() ?: return null
+                    if (!x.isFinite() || !y.isFinite() || x < 0f || y < 0f) return null
                     ActionCommand(
                         verb = if (btn == "right") "right_click" else "click",
                         raw = line,
-                        x = pos[0].toFloat(),
-                        y = pos[1].toFloat(),
+                        x = x,
+                        y = y,
                         button = btn,
                     )
                 }

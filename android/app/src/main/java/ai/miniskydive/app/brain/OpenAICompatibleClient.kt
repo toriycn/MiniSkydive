@@ -61,7 +61,7 @@ class OpenAICompatibleClient(
         onTokenChunk: (String) -> Unit,
     ): String {
         val url = resolveChatCompletionsUrl(AppPreferences.sanitizeAsciiField(settings.llmBaseUrl))
-        val cleanModel = AppPreferences.sanitizeAsciiField(settings.llmModel).ifBlank { "gpt-4o" }
+        val cleanModel = AppPreferences.sanitizeAsciiField(settings.llmModel).ifBlank { DEFAULT_LLM_MODEL }
         val cleanKey = AppPreferences.sanitizeAsciiField(settings.llmApiKey)
         val payload = JSONObject()
             .put("model", cleanModel)
@@ -69,6 +69,7 @@ class OpenAICompatibleClient(
             .put("stream", true)
             .put("temperature", 0.1)
             .put("max_tokens", 512)
+        applyModelOptions(payload, url, cleanModel)
 
         val reqBuilder = Request.Builder()
             .url(url)
@@ -130,7 +131,7 @@ class OpenAICompatibleClient(
         messages: JSONArray,
     ): ReflectionDecision {
         val url = resolveChatCompletionsUrl(AppPreferences.sanitizeAsciiField(settings.llmBaseUrl))
-        val cleanModel = AppPreferences.sanitizeAsciiField(settings.llmModel).ifBlank { "gpt-4o" }
+        val cleanModel = AppPreferences.sanitizeAsciiField(settings.llmModel).ifBlank { DEFAULT_LLM_MODEL }
         val cleanKey = AppPreferences.sanitizeAsciiField(settings.llmApiKey)
         val payload = JSONObject()
             .put("model", cleanModel)
@@ -138,6 +139,7 @@ class OpenAICompatibleClient(
             .put("stream", false)
             .put("temperature", 0.1)
             .put("max_tokens", 256)
+        applyModelOptions(payload, url, cleanModel)
 
         val reqBuilder = Request.Builder()
             .url(url)
@@ -214,6 +216,15 @@ class OpenAICompatibleClient(
             .writeTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+
+        /** Qwen4 on Alibaba Model Studio defaults to thinking; disable for command/verification turns. */
+        fun applyModelOptions(payload: JSONObject, url: String, model: String) {
+            val host = runCatching { URI(url).host?.lowercase() }.getOrNull().orEmpty()
+            if ((host == "aliyuncs.com" || host.endsWith(".aliyuncs.com")) &&
+                model.lowercase().startsWith("qwen4-")) {
+                payload.put("enable_thinking", false)
+            }
+        }
 
         fun resolveChatCompletionsUrl(rawBase: String): String {
             val base = rawBase.trim().trimEnd('/')

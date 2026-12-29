@@ -30,6 +30,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".diagnostics.CarAudioDiagnosticActivity" android:exported="false" />
+
         <service
             android:name=".service.MiniSkydiveAccessibilityService"
             android:exported="true"

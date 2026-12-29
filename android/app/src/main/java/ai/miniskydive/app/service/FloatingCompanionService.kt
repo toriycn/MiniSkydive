@@ -203,13 +203,15 @@ class FloatingCompanionService : Service(), ExecutorBridge {
             try {
                 startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 return
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.e("MSAudioDiag", "Microphone foreground promotion failed", e)
             }
         }
         startForeground(NOTIF_ID, notif)
     }
 
     private fun setVoiceLive(enable: Boolean) {
+        android.util.Log.i("MSAudioDiag", "setVoiceLive enable=$enable micPermission=${hasMicPermission()}")
         if (enable && !hasMicPermission()) {
             brain.setLiveListening(false)
             showFloatingBubble("请先在 MiniSkydive 主界面授予麦克风权限", autoHideMs = 5000L)

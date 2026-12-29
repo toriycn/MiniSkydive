@@ -311,7 +311,19 @@ class SkydiveMobileBrain(
                             duplicateActionStreak = 0
                         }
                         if (runGeneration.get() != myGen || isShutdown.get()) return
-                        bridge.executeAction(cmd, rawSnap)
+                        if (!cmd.x.isFinite() || !cmd.y.isFinite() || cmd.x < 0f || cmd.y < 0f ||
+                            cmd.x >= rawSnap.width || cmd.y >= rawSnap.height) {
+                            bridge.onAssistantSay("点击坐标超出当前截图，已停止操作")
+                            bridge.onStateChanged(if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE, "坐标无效")
+                            return
+                        }
+                        if (!bridge.executeAction(cmd, rawSnap)) {
+                            if (runGeneration.get() == myGen && !isShutdown.get()) {
+                                bridge.onAssistantSay("操作未执行成功：${cmd.verb}。请检查无障碍服务或当前页面后重试。")
+                                bridge.onStateChanged(if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE, "动作执行失败")
+                            }
+                            return
+                        }
                         lastExecutedCmd = cmd
                         didUiMutationInTurn = true
                         totalSteps++
@@ -327,7 +339,13 @@ class SkydiveMobileBrain(
                         }
                     }
                     "type" -> {
-                        bridge.executeAction(cmd, rawSnap)
+                        if (!bridge.executeAction(cmd, rawSnap)) {
+                            if (runGeneration.get() == myGen && !isShutdown.get()) {
+                                bridge.onAssistantSay("操作未执行成功：${cmd.verb}。请检查无障碍服务或当前页面后重试。")
+                                bridge.onStateChanged(if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE, "动作执行失败")
+                            }
+                            return
+                        }
                         lastExecutedCmd = cmd
                         didUiMutationInTurn = true
                         totalSteps++
@@ -355,7 +373,13 @@ class SkydiveMobileBrain(
                         } else {
                             duplicateActionStreak = 0
                         }
-                        bridge.executeAction(cmd, rawSnap)
+                        if (!bridge.executeAction(cmd, rawSnap)) {
+                            if (runGeneration.get() == myGen && !isShutdown.get()) {
+                                bridge.onAssistantSay("操作未执行成功：${cmd.verb}。请检查无障碍服务或当前页面后重试。")
+                                bridge.onStateChanged(if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE, "动作执行失败")
+                            }
+                            return
+                        }
                         lastExecutedCmd = cmd
                         didUiMutationInTurn = true
                         totalSteps++
@@ -374,7 +398,13 @@ class SkydiveMobileBrain(
                             } else {
                                 duplicateActionStreak = 0
                             }
-                            bridge.executeAction(cmd, rawSnap)
+                            if (!bridge.executeAction(cmd, rawSnap)) {
+                            if (runGeneration.get() == myGen && !isShutdown.get()) {
+                                bridge.onAssistantSay("操作未执行成功：${cmd.verb}。请检查无障碍服务或当前页面后重试。")
+                                bridge.onStateChanged(if (liveListening.get()) BrainState.LISTENING else BrainState.IDLE, "动作执行失败")
+                            }
+                            return
+                        }
                             lastExecutedCmd = cmd
                             didUiMutationInTurn = true
                             totalSteps++

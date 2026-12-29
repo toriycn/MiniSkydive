@@ -36,6 +36,17 @@ import java.util.concurrent.TimeUnit
 class SkydiveMobileBrainTest {
 
     @Test
+    fun testFreshInstallDefaults() {
+        val defaults = AgentSettings()
+        assertEquals("https://dashscope.aliyuncs.com/compatible-mode/v1", defaults.llmBaseUrl)
+        assertEquals("qwen4-35b-a3b", defaults.llmModel)
+        assertEquals("", defaults.llmApiKey)
+        assertEquals("local", defaults.asrMode)
+        assertEquals("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+            OpenAICompatibleClient.resolveChatCompletionsUrl(defaults.llmBaseUrl))
+    }
+
+    @Test
     fun testStreamingLineActionParserAndInstantIntents() {
         assertTrue(ActionParser.matchInstantStop("停一下！"))
         assertTrue(ActionParser.matchInstantStop("Cancel"))
@@ -67,6 +78,36 @@ class SkydiveMobileBrainTest {
         assertTrue(c4[0].isOverlay)
         assertEquals("coral", c4[0].color)
         assertTrue(c4[0].points.size >= 30)
+    }
+
+    @Test
+    fun testQwen4InlineMarkdownActionAndSafeParsing() {
+        val parser = LineActionParser()
+        assertTrue(parser.feed("`click 64 ").isEmpty())
+        assertTrue(parser.feed("683`").isEmpty())
+        val cmd = parser.flush().single()
+        assertEquals("click", cmd.verb)
+        assertEquals(64f, cmd.x, 0f)
+        assertEquals(683f, cmd.y, 0f)
+        assertEquals("click 64 683", cmd.raw)
+        assertEquals("高德地图", ActionParser.parseLine("`open_app \"高德地图\"`")!!.text)
+        assertEquals(null, ActionParser.parseLine("建议执行 `click 64 683`"))
+        assertEquals(null, ActionParser.parseLine("`click 64 683"))
+        assertEquals(null, ActionParser.parseLine("`click NaN 683`"))
+        assertEquals(null, ActionParser.parseLine("`click 64 683` trailing"))
+    }
+
+    @Test
+    fun testAliyunQwen4NonThinkingOptions() {
+        val payload = org.json.JSONObject()
+        OpenAICompatibleClient.applyModelOptions(payload, "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen4-35b-a3b")
+        assertTrue(payload.has("enable_thinking"))
+        assertFalse(payload.getBoolean("enable_thinking"))
+        val other = org.json.JSONObject()
+        OpenAICompatibleClient.applyModelOptions(other, "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "deepseek-v4.1-flash")
+        assertFalse(other.has("enable_thinking"))
+        OpenAICompatibleClient.applyModelOptions(other, "https://example.com/v1/chat/completions", "qwen4-35b-a3b")
+        assertFalse(other.has("enable_thinking"))
     }
 
     @Test
@@ -283,7 +324,7 @@ class SkydiveMobileBrainTest {
                     // Turn 1: premature `done` emitted alongside `open_app` -> Brain MUST NOT trust blind done, must reflect!
                     1 -> "say \"正在打开微信\"\nopen_app \"微信\"\ndone \"已发完消息\"\n"
                     // Turn 2: after reflection says not completed yet, tap search & type
-                    2 -> "click 320 140\ntype \"畅\"\npress enter\n"
+                    2 -> "`click 320 140`\ntype \"畅\"\npress enter\n"
                     // Turn 3: visually verified on fresh screenshot -> pure `done`
                     else -> "done \"已在微信搜索畅\"\n"
                 }
@@ -387,6 +428,42 @@ class SkydiveMobileBrainTest {
         advanceUntilIdle()
 
         assertEquals(listOf("我看到你正在查看微信主页，顶部有搜索栏。"), spoken)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun testRejectedClickDoesNotContinueOrClaimSuccess() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val attempted = mutableListOf<ActionCommand>()
+        val spoken = mutableListOf<String>()
+        val bridge = object : ExecutorBridge {
+            override suspend fun captureScreen() = ScreenSnapshot(byteArrayOf(1), 800, 800, 800, 800, 1)
+            override suspend fun executeAction(cmd: ActionCommand, snapshot: ScreenSnapshot?): Boolean {
+                attempted.add(cmd)
+                return false
+            }
+            override fun onOverlayCommand(cmd: ActionCommand, snapshot: ScreenSnapshot?) {}
+            override fun onAssistantSay(text: String) { spoken.add(text) }
+            override fun onStateChanged(state: BrainState, detail: String) {}
+        }
+        val transport = object : LlmTransport {
+            override fun streamFastAction(settings: AgentSettings, messages: JSONArray, onTokenChunk: (String) -> Unit): String {
+                val result = "`click 64 683`\ndone \"已完成\""
+                result.chunked(3).forEach(onTokenChunk)
+                return result
+            }
+            override fun reflectLowThinking(settings: AgentSettings, messages: JSONArray) =
+                error("Must not reflect as if action succeeded")
+            override fun transcribeWav(settings: AgentSettings, pcm16le: ByteArray, sampleRate: Int) = ""
+            override fun cancelActiveCall() {}
+        }
+        val brain = SkydiveMobileBrain(bridge, { AgentSettings(llmModel = "qwen4-35b-a3b") },
+            transport, scope = TestScope(dispatcher), ioDispatcher = dispatcher)
+        brain.onUserUtterance("打开应用")
+        advanceUntilIdle()
+        assertEquals(1, attempted.size)
+        assertEquals("click 64 683", attempted.single().raw)
+        assertTrue(spoken.single().contains("未执行成功"))
     }
 
     @Test
