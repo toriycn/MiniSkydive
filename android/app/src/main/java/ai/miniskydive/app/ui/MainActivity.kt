@@ -6,6 +6,7 @@ import ai.miniskydive.app.brain.AppPreferences
 import ai.miniskydive.app.service.FloatingCompanionService
 import ai.miniskydive.app.service.MiniSkydiveAccessibilityService
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -118,8 +119,8 @@ class MainActivity : AppCompatActivity() {
         val permCard = sectionCard("系统权限")
         accStatusLabel = statusTag()
         permCard.addView(
-            permissionRow("无障碍服务", "授权查看当前屏幕并执行触控操作", accStatusLabel, "去开启") {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            permissionRow("无障碍服务", "打开系统设置，手动开启 MiniSkydive 无障碍服务", accStatusLabel, "打开设置") {
+                openSystemSettingsForAccessibility()
             }
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -267,7 +268,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!isAccessibilityEnabled()) {
             Toast.makeText(this, "已保存配置！请开启「MiniSkydive 无障碍服务」以便控屏", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            openSystemSettingsForAccessibility()
             return
         }
 
@@ -275,6 +276,26 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.startForegroundService(this, svcIntent)
         headerStopBtn?.visibility = View.VISIBLE
         Toast.makeText(this, "MiniSkydive 悬浮胶囊已启动！点击胶囊右侧 ✕ 可随时退出", Toast.LENGTH_LONG).show()
+    }
+
+    private fun openSystemSettingsForAccessibility() {
+        // Some car head units restrict the accessibility-specific Settings intent.
+        // Launch the stock Settings activity, then let the user enable the service.
+        val candidates = listOf(
+            Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.Settings")),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // OEM variants may not provide the stock activity.
+            } catch (_: SecurityException) {
+                // Respect the OEM's activity launch restrictions.
+            }
+        }
+        Toast.makeText(this, "无法打开系统设置，请手动进入系统设置开启无障碍服务", Toast.LENGTH_LONG).show()
     }
 
     private fun stopCompanionService() {
